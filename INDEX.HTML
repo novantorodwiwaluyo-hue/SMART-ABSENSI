@@ -1,0 +1,244 @@
+<!DOCTYPE html>
+<html lang="id">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Smart Absensi Sekolah — Cloud</title>
+<style>
+  :root {
+    --primary: #1d4ed8; --dark: #0f172a; --bg: #f1f5f9;
+    --card: #ffffff; --border: #e2e8f0;
+    --success: #16a34a; --warn: #d97706; --danger: #dc2626; --purple: #7c3aed; --muted: #64748b;
+  }
+  * { box-sizing: border-box; font-family: 'Segoe UI', system-ui, sans-serif; margin: 0; padding: 0; }
+  body { background: var(--bg); color: var(--dark); padding: 16px; }
+  .container { max-width: 1100px; margin: auto; }
+  header {
+    background: linear-gradient(135deg, #0f172a, #1e3a8a, #2563eb);
+    color: #fff; padding: 22px 24px; border-radius: 16px;
+    display: flex; justify-content: space-between; align-items: center; flex-wrap: wrap; gap: 12px;
+    box-shadow: 0 10px 25px rgba(30,58,138,0.2); margin-bottom: 20px;
+  }
+  header h1 { font-size: 1.45rem; }
+  .status-bar { display: flex; gap: 10px; align-items: center; flex-wrap: wrap; }
+  .pill { background: rgba(255,255,255,0.16); padding: 6px 14px; border-radius: 20px; font-weight: 700; font-size: 0.88rem; }
+  .pill-mode { background: #facc15; color: #0f172a; }
+  .nav-tabs { display: flex; gap: 10px; flex-wrap: wrap; margin-bottom: 18px; }
+  .tab-btn { padding: 10px 20px; border: 1px solid var(--border); border-radius: 10px; background: #fff; cursor: pointer; font-weight: 600; }
+  .tab-btn.active { background: var(--primary); color: #fff; border-color: var(--primary); }
+  .card { background: var(--card); padding: 22px; border-radius: 14px; box-shadow: 0 2px 10px rgba(15,23,42,0.05); margin-bottom: 16px; border: 1px solid var(--border); }
+  .hidden { display: none !important; }
+  .grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(220px, 1fr)); gap: 14px; }
+  .stat-box { background: #f8fafc; border-left: 5px solid var(--primary); padding: 16px; border-radius: 10px; border: 1px solid var(--border); }
+  .stat-box.green { border-left-color: var(--success); } .stat-box.orange { border-left-color: var(--warn); } .stat-box.red { border-left-color: var(--danger); }
+  .stat-val { font-size: 2rem; font-weight: 800; }
+  input, select { width: 100%; padding: 10px 12px; border: 1px solid #cbd5e1; border-radius: 8px; margin-top: 4px; margin-bottom: 12px; }
+  button.btn { background: var(--primary); color: #fff; border: none; padding: 10px 18px; border-radius: 8px; cursor: pointer; font-weight: 600; }
+  button.btn-success { background: var(--success); } button.btn-warn { background: var(--warn); }
+  button.btn-danger { background: var(--danger); } button.btn-purple { background: var(--purple); }
+  button.btn-outline { background: transparent; border: 1px solid var(--primary); color: var(--primary); }
+  table { width: 100%; border-collapse: collapse; margin-top: 10px; font-size: 0.9rem; }
+  th, td { padding: 10px 12px; text-align: left; border-bottom: 1px solid var(--border); }
+  th { background: #f8fafc; }
+  .badge { padding: 4px 10px; border-radius: 20px; font-size: 0.78rem; font-weight: 700; color: #fff; }
+  .bg-green { background: var(--success); } .bg-orange { background: var(--warn); } .bg-red { background: var(--danger); }
+  .motivation-box { padding: 16px; border-radius: 10px; margin-top: 14px; background: #eff6ff; border: 1px solid #bfdbfe; color: #1e40af; font-weight: 500; }
+  @media print { header, .nav-tabs, .no-print { display: none !important; } body { background: #fff; } }
+</style>
+</head>
+<body>
+<div class="container">
+  <header>
+    <div>
+      <h1>Smart Absensi Sekolah — Cloud</h1>
+      <small>Vercel • Google Sheets Realtime • RFID</small>
+    </div>
+    <div class="status-bar">
+      <div class="pill pill-mode" id="modeBadge">MODE: PAGI</div>
+      <div class="pill" id="clock">--:--:--</div>
+    </div>
+  </header>
+
+  <div class="nav-tabs no-print">
+    <button class="tab-btn active" onclick="showTab('murid', this)">Dashboard Murid</button>
+    <button class="tab-btn" onclick="showTab('guru', this)">Login Guru Mapel</button>
+    <button class="tab-btn" onclick="showTab('admin', this)">Dashboard Admin</button>
+  </div>
+
+  <!-- TAB MURID -->
+  <div id="tab-murid" class="card">
+    <h2>Rekap & Rata-rata Kehadiran Murid</h2>
+    <label>Pilih Nama Anda:</label>
+    <select id="selectMurid" onchange="renderMuridDashboard()"><option value="">-- Memuat... --</option></select>
+    <div id="muridDetail" class="hidden">
+      <div class="grid" style="margin-top:10px;">
+        <div class="stat-box green"><div>Tepat Waktu</div><div class="stat-val" id="mTepat">0</div></div>
+        <div class="stat-box orange"><div>Terlambat</div><div class="stat-val" id="mTelat">0</div></div>
+        <div class="stat-box red"><div>Alpha</div><div class="stat-val" id="mAlpha">0</div></div>
+        <div class="stat-box"><div>Persentase Rajin</div><div class="stat-val" id="mPersen">0%</div></div>
+      </div>
+      <div class="motivation-box" id="mPesan"></div>
+    </div>
+  </div>
+
+  <!-- TAB GURU -->
+  <div id="tab-guru" class="card hidden">
+    <div id="guruLogin">
+      <h2>Login Guru Mata Pelajaran</h2>
+      <p style="font-size:0.85rem; color:var(--muted); margin-bottom:10px;">Akun: <b>gurumtk</b> | <b>gurupkn</b> | <b>gurubindo</b> | <b>guruipa</b> (Password: <b>1234</b>)</p>
+      <input type="text" id="gUser" placeholder="Username">
+      <input type="password" id="gPass" placeholder="Password">
+      <button class="btn" onclick="loginGuru()">Masuk</button>
+    </div>
+    <div id="guruPanel" class="hidden">
+      <div style="display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:10px;">
+        <h2 id="guruTitle">Panel Guru</h2>
+        <div class="no-print" style="display:flex; gap:8px;">
+          <button class="btn btn-success" onclick="window.print()">Cetak Rekap</button>
+          <button class="btn btn-outline" onclick="logoutGuru()">Keluar</button>
+        </div>
+      </div>
+      <div class="card no-print" style="background:#f8fafc; margin-top:12px; display:flex; gap:10px; flex-wrap:wrap;">
+        <button class="btn btn-warn" onclick="aktifkanMode('MAPEL', activeGuru.mapel)">Aktifkan Mode Absen Mapel Saya</button>
+        <button class="btn btn-purple" onclick="aktifkanMode('PULANG', '-')">Aktifkan Mode Pulang Sekolah</button>
+        <button class="btn btn-outline" onclick="aktifkanMode('PAGI', '-')">Kembalikan ke Mode Pagi</button>
+      </div>
+      <h3>Riwayat Log Absensi</h3>
+      <table>
+        <thead><tr><th>Waktu</th><th>Nama</th><th>Kelas</th><th>Jenis</th><th>Mapel</th><th>Status</th></tr></thead>
+        <tbody id="tabelLog"></tbody>
+      </table>
+    </div>
+  </div>
+
+  <!-- TAB ADMIN -->
+  <div id="tab-admin" class="card hidden">
+    <div id="adminLogin">
+      <h2>Login Administrator</h2>
+      <p style="font-size:0.85rem; color:var(--muted); margin-bottom:10px;">Default: <b>admin</b> / <b>admin123</b></p>
+      <input type="text" id="aUser" placeholder="Username">
+      <input type="password" id="aPass" placeholder="Password">
+      <button class="btn" onclick="loginAdmin()">Masuk</button>
+    </div>
+    <div id="adminPanel" class="hidden">
+      <div style="display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:8px;">
+        <h2>Panel Admin</h2>
+        <div style="display:flex; gap:8px; flex-wrap:wrap;">
+          <button class="btn btn-outline" onclick="aktifkanMode('PAGI', '-')">Mode Pagi</button>
+          <button class="btn btn-purple" onclick="aktifkanMode('PULANG', '-')">Mode Pulang</button>
+          <button class="btn btn-outline" onclick="logoutAdmin()">Keluar</button>
+        </div>
+      </div>
+      <div class="card" style="background:#f8fafc; margin-top:14px;">
+        <h3>Tambah Data Siswa ke Cloud</h3>
+        <label>Nama:</label><input type="text" id="regNama" placeholder="Budi Santoso">
+        <label>Kelas:</label><input type="text" id="regKelas" placeholder="XII IPA 1">
+        <label>UID Kartu RFID:</label><input type="text" id="regUID" placeholder="Contoh: A1B2C3D4">
+        <button class="btn btn-success" onclick="simpanSiswa()">Simpan ke Google Sheets</button>
+      </div>
+      <h3>Daftar Siswa</h3>
+      <table>
+        <thead><tr><th>UID</th><th>Nama</th><th>Kelas</th><th>Status Pagi</th></tr></thead>
+        <tbody id="tabelSiswa"></tbody>
+      </table>
+    </div>
+  </div>
+</div>
+
+<script>
+const API_URL = "https://script.google.com/macros/s/AKfycbw2J9Mi7OKBnbX0fNuKipPK5ygJXj9_gLI3KbrGMUDjB1mVcjr36RkWMszXg_gIayGH/exec";
+
+const akunGuru = {
+  "gurumtk": { pass: "1234", mapel: "Matematika", nama: "Guru Matematika" },
+  "gurupkn": { pass: "1234", mapel: "PKN", nama: "Guru PKN" },
+  "gurubindo": { pass: "1234", mapel: "B. Indonesia", nama: "Guru Bahasa Indonesia" },
+  "guruipa": { pass: "1234", mapel: "IPA", nama: "Guru IPA" }
+};
+let activeGuru = null, dataSiswa = [];
+
+setInterval(() => {
+  document.getElementById('clock').innerText = new Date().toLocaleTimeString('id-ID');
+}, 1000);
+
+function showTab(tab, el) {
+  ['murid','guru','admin'].forEach(t => document.getElementById('tab-'+t).classList.add('hidden'));
+  document.getElementById('tab-'+tab).classList.remove('hidden');
+  document.querySelectorAll('.tab-btn').forEach(b => b.classList.remove('active'));
+  el.classList.add('active'); fetchData();
+}
+function loginGuru() {
+  const u = document.getElementById('gUser').value.trim().toLowerCase(), p = document.getElementById('gPass').value;
+  if(akunGuru[u] && akunGuru[u].pass === p) {
+    activeGuru = akunGuru[u];
+    document.getElementById('guruLogin').classList.add('hidden');
+    document.getElementById('guruPanel').classList.remove('hidden');
+    document.getElementById('guruTitle').innerText = "Panel " + activeGuru.nama;
+    fetchData();
+  } else alert("Username/Password salah!");
+}
+function logoutGuru() { activeGuru = null; document.getElementById('guruLogin').classList.remove('hidden'); document.getElementById('guruPanel').classList.add('hidden'); }
+function loginAdmin() {
+  if(document.getElementById('aUser').value === 'admin' && document.getElementById('aPass').value === 'admin123') {
+    document.getElementById('adminLogin').classList.add('hidden');
+    document.getElementById('adminPanel').classList.remove('hidden'); fetchData();
+  } else alert("Salah!");
+}
+function logoutAdmin() { document.getElementById('adminLogin').classList.remove('hidden'); document.getElementById('adminPanel').classList.add('hidden'); }
+
+async function fetchData() {
+  try {
+    const res = await fetch(`${API_URL}?action=get_all`);
+    const json = await res.json();
+    dataSiswa = json.siswa || [];
+    let mText = json.mode === 'PAGI' ? 'MODE: ABSEN PAGI' : (json.mode === 'MAPEL' ? 'MODE: MAPEL (' + json.mapel + ')' : 'MODE: PULANG SEKOLAH');
+    document.getElementById('modeBadge').innerText = mText;
+
+    const sel = document.getElementById('selectMurid'), prev = sel.value;
+    sel.innerHTML = '<option value="">-- Pilih Nama Anda --</option>';
+    dataSiswa.forEach((s, i) => sel.innerHTML += `<option value="${i}">${s.nama} (${s.kelas})</option>`);
+    if(prev !== "") sel.value = prev; renderMuridDashboard();
+
+    const tbS = document.getElementById('tabelSiswa'); tbS.innerHTML = '';
+    dataSiswa.forEach(s => {
+      let cls = s.statusPagi === 'TEPAT WAKTU' ? 'bg-green' : (s.statusPagi === 'TERLAMBAT' ? 'bg-orange' : 'bg-red');
+      tbS.innerHTML += `<tr><td>${s.uid}</td><td>${s.nama}</td><td>${s.kelas}</td><td><span class="badge ${cls}">${s.statusPagi}</span></td></tr>`;
+    });
+
+    const tbL = document.getElementById('tabelLog'); tbL.innerHTML = '';
+    (json.logs || []).slice().reverse().forEach(l => {
+      if(!activeGuru || l.jenis === 'PAGI' || l.jenis === 'PULANG' || l.mapel === activeGuru.mapel)
+        tbL.innerHTML += `<tr><td>${l.waktu}</td><td>${l.nama}</td><td>${l.kelas}</td><td>${l.jenis}</td><td>${l.mapel}</td><td>${l.ket}</td></tr>`;
+    });
+  } catch(e) { console.log("Gagal memuat data:", e); }
+}
+
+function renderMuridDashboard() {
+  const idx = document.getElementById('selectMurid').value, det = document.getElementById('muridDetail');
+  if(idx === "" || !dataSiswa[idx]) { det.classList.add('hidden'); return; }
+  det.classList.remove('hidden'); const s = dataSiswa[idx];
+  document.getElementById('mTepat').innerText = s.tepat; document.getElementById('mTelat').innerText = s.telat; document.getElementById('mAlpha').innerText = s.alpha;
+  const total = s.tepat + s.telat + s.alpha;
+  const persen = total === 0 ? 100 : Math.round(((s.tepat + s.telat * 0.5) / total) * 100);
+  document.getElementById('mPersen').innerText = persen + '%';
+  document.getElementById('mPesan').innerText = persen >= 80 ? "Anda rajin, terus tingkatkan kerajinan datang tepat waktu dan tetap semangat!" : (persen >= 50 ? "Kehadiran cukup baik, ayo kurangi keterlambatan!" : "Perhatian: Tingkat kehadiran perlu diperbaiki.");
+}
+
+async function aktifkanMode(mode, mapel) {
+  await fetch(`${API_URL}?action=set_mode&mode=${mode}&mapel=${encodeURIComponent(mapel)}`);
+  alert(`Mode berhasil diubah ke: ${mode}`);
+  fetchData();
+}
+
+async function simpanSiswa() {
+  const n = document.getElementById('regNama').value, k = document.getElementById('regKelas').value, u = document.getElementById('regUID').value;
+  if(!n || !k || !u) return alert("Lengkapi semua data!");
+  await fetch(`${API_URL}?action=add_siswa&uid=${encodeURIComponent(u)}&nama=${encodeURIComponent(n)}&kelas=${encodeURIComponent(k)}`);
+  alert("Berhasil disimpan ke Google Sheets!");
+  document.getElementById('regNama').value = ''; document.getElementById('regKelas').value = ''; document.getElementById('regUID').value = '';
+  fetchData();
+}
+
+setInterval(fetchData, 5000); fetchData();
+</script>
+</body>
+</html>
