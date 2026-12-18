@@ -34,6 +34,7 @@
   .stat-val { font-size: 2rem; font-weight: 800; }
   input, select { width: 100%; padding: 10px 12px; border: 1px solid #cbd5e1; border-radius: 8px; margin-top: 4px; margin-bottom: 12px; }
   button.btn { background: var(--primary); color: #fff; border: none; padding: 10px 18px; border-radius: 8px; cursor: pointer; font-weight: 600; }
+  button.btn-sm { padding: 5px 10px; font-size: 0.8rem; }
   button.btn-success { background: var(--success); } button.btn-warn { background: var(--warn); }
   button.btn-danger { background: var(--danger); } button.btn-purple { background: var(--purple); }
   button.btn-outline { background: transparent; border: 1px solid var(--primary); color: var(--primary); }
@@ -43,6 +44,7 @@
   .badge { padding: 4px 10px; border-radius: 20px; font-size: 0.78rem; font-weight: 700; color: #fff; }
   .bg-green { background: var(--success); } .bg-orange { background: var(--warn); } .bg-red { background: var(--danger); }
   .motivation-box { padding: 16px; border-radius: 10px; margin-top: 14px; background: #eff6ff; border: 1px solid #bfdbfe; color: #1e40af; font-weight: 500; }
+  .table-wrap { overflow-x: auto; }
   @media print { header, .nav-tabs, .no-print { display: none !important; } body { background: #fff; } }
 </style>
 </head>
@@ -104,10 +106,12 @@
         <button class="btn btn-outline" onclick="aktifkanMode('PAGI', '-')">Kembalikan ke Mode Pagi</button>
       </div>
       <h3>Riwayat Log Absensi</h3>
-      <table>
-        <thead><tr><th>Waktu</th><th>Nama</th><th>Kelas</th><th>Jenis</th><th>Mapel</th><th>Status</th></tr></thead>
-        <tbody id="tabelLog"></tbody>
-      </table>
+      <div class="table-wrap">
+        <table>
+          <thead><tr><th>Waktu</th><th>Nama</th><th>Kelas</th><th>Jenis</th><th>Mapel</th><th>Status</th><th class="no-print">Aksi</th></tr></thead>
+          <tbody id="tabelLog"></tbody>
+        </table>
+      </div>
     </div>
   </div>
 
@@ -129,6 +133,27 @@
           <button class="btn btn-outline" onclick="logoutAdmin()">Keluar</button>
         </div>
       </div>
+
+      <!-- PENGATURAN JAM HADIR -->
+      <div class="card" style="background:#f8fafc; margin-top:14px;">
+        <h3>Pengaturan Jam Hadir (Absen Pagi)</h3>
+        <p style="font-size:0.85rem; color:var(--muted); margin-bottom:10px;">
+          Absen sebelum batas Tepat Waktu = <b>TEPAT WAKTU</b>. Lewat dari batas Terlambat = <b>ALPHA</b>.
+        </p>
+        <div class="grid">
+          <div>
+            <label>Batas Akhir Tepat Waktu:</label>
+            <input type="time" id="jamTepat" value="07:15">
+          </div>
+          <div>
+            <label>Batas Akhir Terlambat:</label>
+            <input type="time" id="jamTelat" value="08:00">
+          </div>
+        </div>
+        <button class="btn btn-primary" onclick="simpanJam()">Simpan Jam Hadir</button>
+      </div>
+
+      <!-- REGISTRASI SISWA -->
       <div class="card" style="background:#f8fafc; margin-top:14px;">
         <h3>Registrasi Siswa & Scan Kartu dari Alat</h3>
         <label>Nama:</label><input type="text" id="regNama" placeholder="Budi Santoso">
@@ -141,17 +166,19 @@
         <small id="scanStatus" style="color:var(--primary); display:block; margin:8px 0;"></small>
         <button class="btn btn-success" onclick="simpanSiswa()">Simpan ke Google Sheets</button>
       </div>
+
       <h3>Daftar Siswa</h3>
-      <table>
-        <thead><tr><th>UID</th><th>Nama</th><th>Kelas</th><th>Status Pagi</th></tr></thead>
-        <tbody id="tabelSiswa"></tbody>
-      </table>
+      <div class="table-wrap">
+        <table>
+          <thead><tr><th>UID</th><th>Nama</th><th>Kelas</th><th>Status Pagi</th><th>Aksi</th></tr></thead>
+          <tbody id="tabelSiswa"></tbody>
+        </table>
+      </div>
     </div>
   </div>
 </div>
 
 <script>
-// GANTI JIKA URL DEPLOYMENT BARU BERBEDA:
 const API_URL = "https://script.google.com/macros/s/AKfycbxC9Pq28Ami4KY13t8cmBQZOkR6Gtzrq-lnTynERpgocBK4-pte37797v1Zfy_IQJtV/exec";
 
 const akunGuru = {
@@ -160,7 +187,7 @@ const akunGuru = {
   "gurubindo": { pass: "1234", mapel: "B. Indonesia", nama: "Guru Bahasa Indonesia" },
   "guruipa": { pass: "1234", mapel: "IPA", nama: "Guru IPA" }
 };
-let activeGuru = null, dataSiswa = [], scanTimer = null;
+let activeGuru = null, dataSiswa = [], scanTimer = null, jamLoaded = false;
 
 setInterval(() => {
   document.getElementById('clock').innerText = new Date().toLocaleTimeString('id-ID');
@@ -186,7 +213,7 @@ function logoutGuru() { activeGuru = null; document.getElementById('guruLogin').
 function loginAdmin() {
   if(document.getElementById('aUser').value === 'admin' && document.getElementById('aPass').value === 'admin123') {
     document.getElementById('adminLogin').classList.add('hidden');
-    document.getElementById('adminPanel').classList.remove('hidden'); fetchData();
+    document.getElementById('adminPanel').classList.remove('hidden'); jamLoaded = false; fetchData();
   } else alert("Salah!");
 }
 function logoutAdmin() { document.getElementById('adminLogin').classList.remove('hidden'); document.getElementById('adminPanel').classList.add('hidden'); }
@@ -196,8 +223,15 @@ async function fetchData() {
     const res = await fetch(`${API_URL}?action=get_all`);
     const json = await res.json();
     dataSiswa = json.siswa || [];
+
     let mText = json.mode === 'PAGI' ? 'MODE: ABSEN PAGI' : (json.mode === 'MAPEL' ? 'MODE: MAPEL (' + json.mapel + ')' : (json.mode === 'SCAN' ? 'MODE: SCAN KARTU' : 'MODE: PULANG SEKOLAH'));
     document.getElementById('modeBadge').innerText = mText;
+
+    if (!jamLoaded && json.jam_tepat && json.jam_telat) {
+      document.getElementById('jamTepat').value = json.jam_tepat;
+      document.getElementById('jamTelat').value = json.jam_telat;
+      jamLoaded = true;
+    }
 
     const sel = document.getElementById('selectMurid'), prev = sel.value;
     sel.innerHTML = '<option value="">-- Pilih Nama Anda --</option>';
@@ -207,13 +241,20 @@ async function fetchData() {
     const tbS = document.getElementById('tabelSiswa'); tbS.innerHTML = '';
     dataSiswa.forEach(s => {
       let cls = s.statusPagi === 'TEPAT WAKTU' ? 'bg-green' : (s.statusPagi === 'TERLAMBAT' ? 'bg-orange' : 'bg-red');
-      tbS.innerHTML += `<tr><td>${s.uid}</td><td>${s.nama}</td><td>${s.kelas}</td><td><span class="badge ${cls}">${s.statusPagi}</span></td></tr>`;
+      tbS.innerHTML += `<tr>
+        <td>${s.uid}</td><td>${s.nama}</td><td>${s.kelas}</td>
+        <td><span class="badge ${cls}">${s.statusPagi}</span></td>
+        <td><button class="btn btn-danger btn-sm" onclick="hapusSiswa('${s.uid}', '${s.nama}')">Hapus</button></td>
+      </tr>`;
     });
 
     const tbL = document.getElementById('tabelLog'); tbL.innerHTML = '';
     (json.logs || []).slice().reverse().forEach(l => {
       if(!activeGuru || l.jenis === 'PAGI' || l.jenis === 'PULANG' || l.mapel === activeGuru.mapel)
-        tbL.innerHTML += `<tr><td>${l.waktu}</td><td>${l.nama}</td><td>${l.kelas}</td><td>${l.jenis}</td><td>${l.mapel}</td><td>${l.ket}</td></tr>`;
+        tbL.innerHTML += `<tr>
+          <td>${l.waktu}</td><td>${l.nama}</td><td>${l.kelas}</td><td>${l.jenis}</td><td>${l.mapel}</td><td>${l.ket}</td>
+          <td class="no-print"><button class="btn btn-danger btn-sm" onclick="hapusLog(${l.row})">Hapus</button></td>
+        </tr>`;
     });
   } catch(e) { console.log("Gagal memuat data:", e); }
 }
@@ -232,6 +273,28 @@ function renderMuridDashboard() {
 async function aktifkanMode(mode, mapel) {
   await fetch(`${API_URL}?action=set_mode&mode=${mode}&mapel=${encodeURIComponent(mapel)}`);
   alert(`Perintah dikirim! LCD alat akan berubah ke mode ${mode} dalam beberapa detik.`);
+  fetchData();
+}
+
+async function simpanJam() {
+  const jt = document.getElementById('jamTepat').value;
+  const jl = document.getElementById('jamTelat').value;
+  if(!jt || !jl) return alert("Isi kedua jam dengan benar!");
+  await fetch(`${API_URL}?action=set_jam&jam_tepat=${encodeURIComponent(jt)}&jam_telat=${encodeURIComponent(jl)}`);
+  alert(`Jam hadir disimpan!\nTepat Waktu <= ${jt}\nTerlambat <= ${jl}\nLewat = ALPHA`);
+  jamLoaded = true;
+}
+
+async function hapusSiswa(uid, nama) {
+  if(!confirm(`Yakin ingin menghapus data siswa "${nama}" (UID: ${uid})?`)) return;
+  await fetch(`${API_URL}?action=delete_siswa&uid=${encodeURIComponent(uid)}`);
+  alert("Data siswa berhasil dihapus!");
+  fetchData();
+}
+
+async function hapusLog(row) {
+  if(!confirm("Hapus baris log absensi ini?")) return;
+  await fetch(`${API_URL}?action=delete_log&row=${row}`);
   fetchData();
 }
 
