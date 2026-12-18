@@ -51,7 +51,7 @@
   <header>
     <div>
       <h1>Smart Absensi Sekolah — Cloud</h1>
-      <small>Vercel • Google Sheets Realtime • RFID</small>
+      <small>Vercel • Google Sheets Realtime • Kontrol ESP32 Jarak Jauh</small>
     </div>
     <div class="status-bar">
       <div class="pill pill-mode" id="modeBadge">MODE: PAGI</div>
@@ -130,10 +130,15 @@
         </div>
       </div>
       <div class="card" style="background:#f8fafc; margin-top:14px;">
-        <h3>Tambah Data Siswa ke Cloud</h3>
+        <h3>Registrasi Siswa & Scan Kartu dari Alat</h3>
         <label>Nama:</label><input type="text" id="regNama" placeholder="Budi Santoso">
         <label>Kelas:</label><input type="text" id="regKelas" placeholder="XII IPA 1">
-        <label>UID Kartu RFID:</label><input type="text" id="regUID" placeholder="Contoh: A1B2C3D4">
+        <label>UID Kartu RFID:</label>
+        <div style="display:flex; gap:8px;">
+          <input type="text" id="regUID" placeholder="Klik tombol Scan lalu tempel kartu di alat" style="margin:0;">
+          <button class="btn btn-warn" onclick="mulaiScan()" style="white-space:nowrap;">Scan di Alat</button>
+        </div>
+        <small id="scanStatus" style="color:var(--primary); display:block; margin:8px 0;"></small>
         <button class="btn btn-success" onclick="simpanSiswa()">Simpan ke Google Sheets</button>
       </div>
       <h3>Daftar Siswa</h3>
@@ -146,7 +151,8 @@
 </div>
 
 <script>
-const API_URL = "https://script.google.com/macros/s/AKfycbw2J9Mi7OKBnbX0fNuKipPK5ygJXj9_gLI3KbrGMUDjB1mVcjr36RkWMszXg_gIayGH/exec";
+// GANTI JIKA URL DEPLOYMENT BARU BERBEDA:
+const API_URL = "https://script.google.com/macros/s/AKfycbxC9Pq28Ami4KY13t8cmBQZOkR6Gtzrq-lnTynERpgocBK4-pte37797v1Zfy_IQJtV/exec";
 
 const akunGuru = {
   "gurumtk": { pass: "1234", mapel: "Matematika", nama: "Guru Matematika" },
@@ -154,7 +160,7 @@ const akunGuru = {
   "gurubindo": { pass: "1234", mapel: "B. Indonesia", nama: "Guru Bahasa Indonesia" },
   "guruipa": { pass: "1234", mapel: "IPA", nama: "Guru IPA" }
 };
-let activeGuru = null, dataSiswa = [];
+let activeGuru = null, dataSiswa = [], scanTimer = null;
 
 setInterval(() => {
   document.getElementById('clock').innerText = new Date().toLocaleTimeString('id-ID');
@@ -190,7 +196,7 @@ async function fetchData() {
     const res = await fetch(`${API_URL}?action=get_all`);
     const json = await res.json();
     dataSiswa = json.siswa || [];
-    let mText = json.mode === 'PAGI' ? 'MODE: ABSEN PAGI' : (json.mode === 'MAPEL' ? 'MODE: MAPEL (' + json.mapel + ')' : 'MODE: PULANG SEKOLAH');
+    let mText = json.mode === 'PAGI' ? 'MODE: ABSEN PAGI' : (json.mode === 'MAPEL' ? 'MODE: MAPEL (' + json.mapel + ')' : (json.mode === 'SCAN' ? 'MODE: SCAN KARTU' : 'MODE: PULANG SEKOLAH'));
     document.getElementById('modeBadge').innerText = mText;
 
     const sel = document.getElementById('selectMurid'), prev = sel.value;
@@ -225,16 +231,35 @@ function renderMuridDashboard() {
 
 async function aktifkanMode(mode, mapel) {
   await fetch(`${API_URL}?action=set_mode&mode=${mode}&mapel=${encodeURIComponent(mapel)}`);
-  alert(`Mode berhasil diubah ke: ${mode}`);
+  alert(`Perintah dikirim! LCD alat akan berubah ke mode ${mode} dalam beberapa detik.`);
   fetchData();
+}
+
+async function mulaiScan() {
+  document.getElementById('regUID').value = '';
+  document.getElementById('scanStatus').innerText = "Mengirim perintah ke alat... Silakan tempel kartu RFID baru di alat.";
+  await fetch(`${API_URL}?action=set_mode&mode=SCAN`);
+  if (scanTimer) clearInterval(scanTimer);
+  scanTimer = setInterval(async () => {
+    try {
+      const res = await fetch(`${API_URL}?action=get_sync`);
+      const json = await res.json();
+      if (json.scanned_uid && json.scanned_uid !== "") {
+        document.getElementById('regUID').value = json.scanned_uid;
+        document.getElementById('scanStatus').innerText = "Kartu terbaca: " + json.scanned_uid + ". Silakan klik Simpan!";
+        clearInterval(scanTimer);
+      }
+    } catch(e) {}
+  }, 2000);
 }
 
 async function simpanSiswa() {
   const n = document.getElementById('regNama').value, k = document.getElementById('regKelas').value, u = document.getElementById('regUID').value;
   if(!n || !k || !u) return alert("Lengkapi semua data!");
   await fetch(`${API_URL}?action=add_siswa&uid=${encodeURIComponent(u)}&nama=${encodeURIComponent(n)}&kelas=${encodeURIComponent(k)}`);
-  alert("Berhasil disimpan ke Google Sheets!");
+  alert("Berhasil disimpan ke Google Sheets! Data akan otomatis masuk ke alat ESP32.");
   document.getElementById('regNama').value = ''; document.getElementById('regKelas').value = ''; document.getElementById('regUID').value = '';
+  document.getElementById('scanStatus').innerText = '';
   fetchData();
 }
 
